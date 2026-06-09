@@ -1,0 +1,13 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:context="com.example.e_books.ui.reader.topmenu.BookmarkFragment"
+    android:background="#F8F8FF">
+
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvBookmark"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+</FrameLayout>

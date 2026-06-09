@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "133841058182",
+    "project_id": "e-book-ad26a",
+    "storage_bucket": "e-book-ad26a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:133841058182:android:3ec88ec22bad7d26629407",
+        "android_client_info": {
+          "package_name": "com.example.ebooks"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "133841058182-7fukvai03ctgu3f7pvv0kc827brd28qg.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.ebooks",
+            "certificate_hash": "a3455ae681c6e1d2bccdd02a3062b6ba5a19dc5c"
+          }
+        },
+        {
+          "client_id": "133841058182-n2m50l5bbgcq61f63pt6k0nflho1vks2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDMRcUzNDK2YfzsT17Pd1gcsz-G31jWL7Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "133841058182-n2m50l5bbgcq61f63pt6k0nflho1vks2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
