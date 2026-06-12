@@ -34,7 +34,7 @@ class RegisterMemberFragment : Fragment() {
 
     private lateinit var packageAdapter: SubscriptionPackageAdapter
     private val myBankName = "TPBank"
-    private val myAccountNumber= "22828686286"
+    private val myAccountNumber= "22222222222"
 
     private var paymentDialog: AlertDialog? = null
 
