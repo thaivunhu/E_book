@@ -338,10 +338,10 @@ class AccountLoginFragment : Fragment() {
 
             // 1. CHUẨN BỊ DỮ LIỆU JSON
             val jsonBody = JSONObject().apply {
-                put("service_id", "service_d900xmd")
-                put("template_id", "template_sfk6p1m")
-                put("user_id", "nMVTQ_Fckxn-EnHi1")
-                put("accessToken", "o9a3L4Xr1TV6-ywC_lpp3")
+                put("service_id", "service_")
+                put("template_id", "template")
+                put("user_id", "nMVTQ")
+                put("accessToken", "o")
 
 
                 val calendar = Calendar.getInstance()
