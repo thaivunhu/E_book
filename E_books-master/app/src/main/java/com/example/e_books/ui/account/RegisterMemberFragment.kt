@@ -24,7 +24,6 @@ import com.google.firebase.firestore.Query
 import java.util.Date
 import kotlin.getValue
 import androidx.core.net.toUri
-import com.example.ebooks.BuildConfig
 
 
 class RegisterMemberFragment : Fragment() {
@@ -34,15 +33,14 @@ class RegisterMemberFragment : Fragment() {
     private val sharedViewModel: SharedViewModel by activityViewModels()
 
     private lateinit var packageAdapter: SubscriptionPackageAdapter
-    private val myBankName = BuildConfig.MY_BANK_NAME
-    private val myAccountNumber= BuildConfig.MY_ACCOUNT_NUMBER
+    private val myBankName = "TPBank"
+    private val myAccountNumber= "22828686286"
 
     private var paymentDialog: AlertDialog? = null
 
     private var selectedPackage: SubscriptionPackage? = null
 
     private var isTransactionSaved = false
-    private var oldExpiryDate: Date? = null
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -70,30 +68,12 @@ class RegisterMemberFragment : Fragment() {
         }
 
         sharedViewModel.currentUserData.observe(viewLifecycleOwner) { user ->
-//            if (user != null) {
-//                val now = Date()
-//                val isPremiumActive = user.premium && user.expiryDate != null && user.expiryDate!!.toDate().after(now)
-//
-//                if (isPremiumActive) {
-//                    if (paymentDialog?.isShowing == true) {
-//                        handlePaymentSuccess()
-//                    }
-//                }
-//            }
             if (user != null) {
-                // Lưu lại ngày hết hạn cũ ngay khi load lần đầu và chưa có Dialog nào hiện lên
-                if (paymentDialog?.isShowing != true) {
-                    oldExpiryDate = user.expiryDate?.toDate()
-                }
+                val now = Date()
+                val isPremiumActive = user.premium && user.expiryDate != null && user.expiryDate!!.toDate().after(now)
 
-                // Logic kiểm tra khi đang mở form thanh toán
-                if (paymentDialog?.isShowing == true) {
-                    val newExpiryDate = user.expiryDate?.toDate()
-
-                    // Nếu ngày hết hạn mới tồn tại VÀ nó diễn ra SAU ngày hết hạn cũ (hoặc tài khoản Free lần đầu có ngày hết hạn)
-                    val hasExpiryDateIncreased = newExpiryDate != null && (oldExpiryDate == null || newExpiryDate.after(oldExpiryDate))
-
-                    if (user.premium && hasExpiryDateIncreased) {
+                if (isPremiumActive) {
+                    if (paymentDialog?.isShowing == true) {
                         handlePaymentSuccess()
                     }
                 }

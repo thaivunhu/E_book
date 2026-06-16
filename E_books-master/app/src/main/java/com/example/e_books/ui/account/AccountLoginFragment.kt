@@ -18,7 +18,6 @@ import androidx.lifecycle.lifecycleScope
 import com.example.ebooks.R
 import com.example.ebooks.databinding.FragmentAccountLoginBinding
 import com.example.e_books.model.Users
-import com.example.ebooks.databinding.OtpDialogBinding
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
@@ -39,7 +38,6 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
-import com.example.ebooks.BuildConfig
 
 
 class AccountLoginFragment : Fragment() {
@@ -49,9 +47,6 @@ class AccountLoginFragment : Fragment() {
 
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
     private lateinit var credentialManager: CredentialManager
-
-
-
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -287,38 +282,32 @@ class AccountLoginFragment : Fragment() {
     }
     // Hiển thị hộp thoại nhập OTP
     private fun showOtpDialog(uid: String, email: String, displayName: String, userRef: com.google.firebase.firestore.DocumentReference, correctOtp: String) {
-        val otpDialogBinding = OtpDialogBinding.inflate(layoutInflater)
-        val dialog = AlertDialog.Builder(requireContext())
-            .setView(otpDialogBinding.root)
+        val input = EditText(requireContext())
+        input.inputType = InputType.TYPE_CLASS_NUMBER
+        input.hint = "Nhập mã 6 số"
+
+        AlertDialog.Builder(requireContext())
+            .setTitle("Xác minh thiết bị mới")
+            .setMessage("Tài khoản này đang được đăng nhập trên một thiết bị khác. Một mã OTP đã được gửi đến email $email. Vui lòng nhập mã để tiếp tục.")
+            .setView(input)
             .setCancelable(false)
-            .create()
-
-        otpDialogBinding.txtContent.text = "Tài khoản này đang được đăng nhập trên một thiết bị khác. Một mã OTP đã được gửi đến email $email. Vui lòng nhập mã để tiếp tục."
-        otpDialogBinding.btnConfirm.setOnClickListener {
-            val enteredOtp = otpDialogBinding.edtOtp.text.toString().trim()
-            if (enteredOtp == correctOtp) {
-                // mã đúng-> Cho phép đăng nhập và đăng xuất
-                dialog.dismiss()
-                allowLogin(uid, email, displayName, userRef)
-            } else {
-                // mã sai -> Hủy đăng nhập
-                Toast.makeText(context, "Mã OTP không đúng!", Toast.LENGTH_SHORT).show()
-                auth.signOut()
+            .setPositiveButton("Xác nhận") { _, _ ->
+                val enteredOtp = input.text.toString().trim()
+                if (enteredOtp == correctOtp) {
+                    // mã đúng-> Cho phép đăng nhập và đăng xuất
+                    allowLogin(uid, email, displayName, userRef)
+                } else {
+                    // mã sai -> Hủy đăng nhập
+                    Toast.makeText(context, "Mã OTP không đúng!", Toast.LENGTH_SHORT).show()
+                    auth.signOut()
+                }
             }
-        }
-        otpDialogBinding.btnClose.setOnClickListener {
-            auth.signOut()
-            dialog.dismiss()
-        }
-        otpDialogBinding.reSendOtp.setOnClickListener {
-            sendEmailOtp(email, correctOtp)
-        }
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.show()
-
+            .setNegativeButton("Hủy") { dialog, _ ->
+                auth.signOut() // Hủy thì đăng xuất cục bộ
+                dialog.cancel()
+            }
+            .show()
     }
-
-
 
     // Hàm gọi API gửi Email
     private fun sendEmailOtp(email: String, otp: String) {
@@ -349,10 +338,10 @@ class AccountLoginFragment : Fragment() {
 
             // 1. CHUẨN BỊ DỮ LIỆU JSON
             val jsonBody = JSONObject().apply {
-                put("service_id", BuildConfig.EMAILJS_SERVICE_ID)
-                put("template_id", BuildConfig.EMAILJS_TEMPLATE_ID)
-                put("user_id", BuildConfig.EMAILJS_USER_ID)
-                put("accessToken", BuildConfig.EMAILJS_ACCESS_TOKEN)
+                put("service_id", "service_d900xmd")
+                put("template_id", "template_sfk6p1m")
+                put("user_id", "nMVTQ_Fckxn-EnHi1")
+                put("accessToken", "o9a3L4Xr1TV6-ywC_lpp3")
 
 
                 val calendar = Calendar.getInstance()
