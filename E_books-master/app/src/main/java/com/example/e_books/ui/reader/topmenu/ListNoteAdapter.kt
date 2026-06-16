@@ -5,7 +5,11 @@ import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.Lifecycle
 import androidx.viewpager2.adapter.FragmentStateAdapter
 
-class ListNoteAdapter(fragmentManager: FragmentManager, lifecycle: Lifecycle) : FragmentStateAdapter(fragmentManager, lifecycle) {
+class ListNoteAdapter(
+    fragmentManager: FragmentManager,
+    lifecycle: Lifecycle,
+    private val pdf: Boolean
+) : FragmentStateAdapter(fragmentManager, lifecycle) {
     override fun createFragment(p0: Int): Fragment {
         return when (p0) {
             0 -> {
@@ -13,6 +17,9 @@ class ListNoteAdapter(fragmentManager: FragmentManager, lifecycle: Lifecycle) : 
             }
             1 -> {
                 BookmarkFragment()
+            }
+            2 ->{
+                HighlightFragment()
             }else -> {
                 TocFragment()
             }
@@ -20,6 +27,6 @@ class ListNoteAdapter(fragmentManager: FragmentManager, lifecycle: Lifecycle) : 
     }
 
     override fun getItemCount(): Int {
-        return 2
+        return if (pdf) 2 else 3
     }
 }

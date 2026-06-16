@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Environment
+import android.util.Log
 import androidx.fragment.app.Fragment
 import android.view.LayoutInflater
 import android.view.View
@@ -57,6 +58,8 @@ import org.readium.navigator.media.tts.AndroidTtsNavigator
 import org.readium.navigator.media.tts.AndroidTtsNavigatorFactory
 import org.readium.navigator.media.tts.android.AndroidTtsPreferences
 import androidx.core.content.edit
+import com.example.e_books.model.HighlightItem
+import kotlin.math.log
 
 class EpubReadingFragment : Fragment() {
 
@@ -88,6 +91,9 @@ class EpubReadingFragment : Fragment() {
 
     private var ttsObservationJob: Job? = null
 
+    // Biến lưu tạm ID của highlight đang được chọn để đổi màu
+    private var currentEditingHighlightId: String? = null
+
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
         savedInstanceState: Bundle?
@@ -118,7 +124,11 @@ class EpubReadingFragment : Fragment() {
         }
 
         binding.btnListNote.setOnClickListener {
-            val fragmentListNote = ListNoteFragment()
+            val fragmentListNote = ListNoteFragment().apply {
+                arguments = Bundle().apply {
+                    putBoolean("isPdf", false)
+                }
+            }
             requireActivity().supportFragmentManager.beginTransaction()
                 .setCustomAnimations(R.anim.slide_in, R.anim.fade_out, R.anim.fade_in, R.anim.slide_out)
                 .add(R.id.main, fragmentListNote)
@@ -134,6 +144,7 @@ class EpubReadingFragment : Fragment() {
         }
 
         setupAudioControls()
+        setupColorPalette()
     }
 
     private fun checkAndDisplayEpub() {
@@ -141,9 +152,15 @@ class EpubReadingFragment : Fragment() {
         val downloadedFile = File(requireContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "$bookTitle.epub")
 
         if (downloadedFile.exists()) {
-            Toast.makeText(context, "Đang mở sách offline...", Toast.LENGTH_SHORT).show()
-            openEpubBook(downloadedFile)
-            return
+            if (downloadedFile.length() > 1024) {
+                Toast.makeText(context, "Đang mở sách offline...", Toast.LENGTH_SHORT).show()
+                openEpubBook(downloadedFile)
+                return
+            } else {
+                // File tồn tại nhưng là file rỗng do tải lỗi -> Xóa đi để tải lại từ đầu
+                downloadedFile.delete()
+                Toast.makeText(context, "File offline bị hỏng, đang tải lại...", Toast.LENGTH_SHORT).show()
+            }
         }
 
         val epubUrl = bookData?.epubUrl
@@ -191,46 +208,48 @@ class EpubReadingFragment : Fragment() {
     }
 
     private fun openEpubBook(file: File) {
+        // 1. Dùng applicationContext thay vì requireContext() để tránh lỗi rò rỉ bộ nhớ
+        val appContext = requireContext().applicationContext
+
         lifecycleScope.launch(Dispatchers.IO) {
             try {
+                // 2. Kiểm tra lại file một lần nữa trước khi nạp vào Readium
+                if (!file.exists() || file.length() < 1024) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(appContext, "File sách không hợp lệ!", Toast.LENGTH_SHORT).show()
+                    }
+                    return@launch
+                }
+
                 val httpClient = DefaultHttpClient()
-                val assetRetriever = AssetRetriever(requireContext().contentResolver, httpClient)
+                val assetRetriever = AssetRetriever(appContext.contentResolver, httpClient)
 
                 val publicationParser = DefaultPublicationParser(
-                    context = requireContext(),
+                    context = appContext,
                     httpClient = httpClient,
                     assetRetriever = assetRetriever,
                     pdfFactory = null
                 )
 
                 val publicationOpener = PublicationOpener(publicationParser = publicationParser)
+
+                // 3. Sử dụng kết quả trả về an toàn từ Readium
                 val asset = assetRetriever.retrieve(file).getOrNull()
+                if (asset == null) throw Exception("Không thể truy cập Asset của sách")
 
-                if (asset != null) {
-                    val pub = publicationOpener.open(
-                        asset = asset,
-                        allowUserInteraction = false
-                    ).getOrNull()
+                val pub = publicationOpener.open(asset, allowUserInteraction = false).getOrNull()
+                    ?: throw Exception("Không thể mở Publication")
 
-                    if (pub != null) {
-                        publication = pub
-                        withContext(Dispatchers.Main) {
-                            displayPublication(pub)
-                        }
-                    } else {
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(context, "Lỗi: Không thể giải mã file EPUB!", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                } else {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Lỗi: Không tìm thấy file sách!", Toast.LENGTH_SHORT).show()
-                    }
+                withContext(Dispatchers.Main) {
+                    publication = pub
+                    displayPublication(pub)
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Đã xảy ra lỗi khi mở sách!", Toast.LENGTH_SHORT).show()
+                    // Log chi tiết lỗi để tìm nguyên nhân gốc rễ
+                    Toast.makeText(appContext, "Lỗi Readium: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    Log.e("EpubReadingFragment", "Lỗi Readium: ${e.localizedMessage}", e)
                 }
             }
         }
@@ -250,19 +269,81 @@ class EpubReadingFragment : Fragment() {
             try { Locator.fromJSON(JSONObject(savedJson)) } catch (e: Exception) { null }
         } else null
 
+        // --- 1. TẠO MENU BÔI ĐEN CHỮ TÙY CHỈNH ---
+        val customSelectionCallback = object : android.view.ActionMode.Callback {
+            override fun onCreateActionMode(mode: android.view.ActionMode?, menu: android.view.Menu?): Boolean {
+                menu?.clear()
+                menu?.add(0, 101, 0, "Đánh dấu")
+                menu?.add(0, 102, 0, "Sao chép")
+                return true
+            }
+
+            override fun onPrepareActionMode(mode: android.view.ActionMode?, menu: android.view.Menu?): Boolean = false
+
+            override fun onActionItemClicked(mode: android.view.ActionMode?, item: android.view.MenuItem?): Boolean {
+                when (item?.itemId) {
+                    101 -> {
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            val selection = navigatorFragment?.currentSelection()
+
+                            if (selection != null) {
+                                val locator = selection.locator
+                                val text = locator.text.highlight ?: ""
+
+                                val newHighlight = HighlightItem(
+                                    bookId = currentBookId,
+                                    chapterTitle = currentChapterTitle,
+                                    location = locator.toJSON().toString(),
+                                    content = text,
+                                    color = "#FFF066" // Vàng
+                                )
+
+//                                val generatedId = java.util.UUID.randomUUID().toString()
+//                                newHighlight.id = generatedId
+                                sharedViewModel.addHighlight(newHighlight)
+
+                                currentEditingHighlightId = newHighlight.id
+                                binding.colorPaletteLayout.visibility = View.VISIBLE
+                                mode?.finish()
+                            }
+                        }
+                        return true
+                    }
+                    102 -> {
+                        mode?.finish()
+                        return true
+                    }
+                }
+                return false
+            }
+
+            override fun onDestroyActionMode(mode: android.view.ActionMode?) {}
+        }
+
+        // --- 2. KHỞI TẠO FACTORY VÀ TRUYỀN MENU VÀO CẤU HÌNH ---
         val navigatorFactory = EpubNavigatorFactory(publication)
         currentFontSize = sharedViewModel.getEpubFontSize()
         val initialPreferences = EpubPreferences(fontSize = currentFontSize.toDouble())
 
-        val factory = navigatorFactory.createFragmentFactory(initialLocator = initialLocator, initialPreferences = initialPreferences)
+        val config = EpubNavigatorFragment.Configuration(
+            selectionActionModeCallback = customSelectionCallback
+        )
+
+        val factory = navigatorFactory.createFragmentFactory(
+            initialLocator = initialLocator,
+            initialPreferences = initialPreferences,
+            configuration = config
+        )
         childFragmentManager.fragmentFactory = factory
 
+        // Khởi tạo Fragment với cấu hình mới
         navigatorFragment = childFragmentManager.fragmentFactory.instantiate(
             requireContext().classLoader,
             EpubNavigatorFragment::class.java.name
         ) as EpubNavigatorFragment
 
 
+        // --- 3. ĐĂNG KÝ SỰ KIỆN CHẠM MÀN HÌNH (Đặt sau khi Fragment đã được tạo) ---
         navigatorFragment?.addInputListener(object : InputListener {
             override fun onTap(event: TapEvent): Boolean {
                 val viewWidth = binding.root.width
@@ -270,25 +351,20 @@ class EpubReadingFragment : Fragment() {
                 if (event.point.x > viewWidth / 3 && event.point.x < (viewWidth * 2) / 3) {
                     requireActivity().runOnUiThread {
                         if (isTtsActive) {
-                            // khi đang nghe sách
                             if (binding.controlAudioLayout.isVisible) {
                                 binding.controlAudioLayout.visibility = View.GONE
                                 if (isMenuVisible){
                                     toggleMenu()
                                     if (isPercentViewVisible) togglePercentViewVisibility()
                                 }
-
                             } else {
                                 binding.controlAudioLayout.visibility = View.VISIBLE
                                 if (!isMenuVisible){
                                     toggleMenu()
                                     if (!isPercentViewVisible) togglePercentViewVisibility()
-                                } // Hiện lại cả thanh Top Menu để người dùng có thể bấm nút Back thoát ra
-
+                                }
                             }
                         } else {
-                            // khi đọc sách bình thường
-                            // Hoạt động ẩn/hiện Menu chương và tiến trình đọc như cũ
                             if (isMenuVisible) {
                                 toggleMenu()
                                 if (isPercentViewVisible) togglePercentViewVisibility()
@@ -305,7 +381,7 @@ class EpubReadingFragment : Fragment() {
                     requireActivity().runOnUiThread {
                         Toast.makeText(requireContext(), "Đã khóa lật trang tay khi nghe sách", Toast.LENGTH_SHORT).show()
                     }
-                    return true // chặn không cho sách thực hiện lật trang
+                    return true
                 }
 
                 return false
@@ -314,9 +390,13 @@ class EpubReadingFragment : Fragment() {
 
         navigatorFragment?.addInputListener(DirectionalNavigationAdapter(navigatorFragment!!))
 
+        // --- 4. HIỂN THỊ FRAGMENT LÊN MÀN HÌNH ---
         childFragmentManager.beginTransaction()
             .replace(R.id.epubView, navigatorFragment!!, "EPUB_NAVIGATOR")
-            .commit()
+            .commitNow()
+//        childFragmentManager.beginTransaction()
+//            .replace(R.id.epubView, navigatorFragment!!, "EPUB_NAVIGATOR")
+//            .commit()
 
         // ---KHỞI TẠO HỆ THỐNG ÂM THANH ---
         // Khởi tạo Factory để tạo ra Navigator
@@ -378,14 +458,17 @@ class EpubReadingFragment : Fragment() {
                     bookId = currentBookId,
                     title = currentChapterTitle,
                     location = currentLocatorJson,
-                    isEpub = true
+                    epub = true
                 )
                 sharedViewModel.toggleBookmark(item)
-                updateBookmarkUI()
+//                updateBookmarkUI()
             }
         }
         binding.btnBookmark.setOnClickListener(bookmarkClickListener)
         binding.btnBookmarked.setOnClickListener(bookmarkClickListener)
+        sharedViewModel.bookmarkList.observe(viewLifecycleOwner) {
+            updateBookmarkUI()
+        }
 
         val items = publication.tableOfContents.map {
             TocItem(
@@ -396,14 +479,165 @@ class EpubReadingFragment : Fragment() {
         }
         sharedViewModel.setTocList(items)
 
+        // --- XỬ LÝ SỰ KIỆN NHẢY TRANG (TOC, BOOKMARK, HIGHLIGHT) ---
         sharedViewModel.jumpToEvent.observe(viewLifecycleOwner) { item ->
             if (item != null && item.isEpub) {
-                val link = publication.tableOfContents.find { it.href.toString() == item.location }
-                link?.let { navigatorFragment!!.go(it) }
-                sharedViewModel.clearJumpEvent()
-                requireActivity().supportFragmentManager.popBackStack()
+                viewLifecycleOwner.lifecycleScope.launch {
+                    try {
+                        // 1. THỬ GIẢI MÃ LOCATION DƯỚI DẠNG JSON (Dành cho Bookmark và Highlight)
+                        // Lệnh này sẽ giúp nhảy chính xác đến phần trăm trang hoặc vị trí bôi đen
+                        val locator = Locator.fromJSON(JSONObject(item.location))
+                        if (locator != null) {
+                            navigatorFragment?.go(locator, animated = false)
+                        } else {
+                            throw Exception("Locator null") // Ném lỗi để chuyển sang cách 2
+                        }
+                    } catch (e: Exception) {
+                        // 2. NẾU LỖI (Không phải JSON), TỨC LÀ TỪ MỤC LỤC TRUYỀN SANG
+                        // Tìm đường dẫn href trong tableOfContents
+                        val link = publication.tableOfContents.find { it.href.toString() == item.location }
+                        link?.let { navigatorFragment?.go(it) }
+                    }
+
+                    // 3. Dọn dẹp sự kiện và đóng màn hình danh sách lại
+                    sharedViewModel.clearJumpEvent()
+                    requireActivity().supportFragmentManager.popBackStack()
+                }
             }
         }
+
+        // --- QUAN SÁT VÀ VẼ HIGHLIGHT LÊN SÁCH THEO ĐÚNG MÀU ---
+        sharedViewModel.loadHighlightsForBook(currentBookId)
+
+        sharedViewModel.highlightList.observe(viewLifecycleOwner) { highlights ->
+            val decorableNavigator = navigatorFragment as? DecorableNavigator
+            if (decorableNavigator != null) {
+
+                val decorations = highlights.mapNotNull { item ->
+                    try {
+                        val locator = Locator.fromJSON(JSONObject(item.location))
+                        if (locator != null) {
+                            // Ép chuỗi "#FFF066" thành mã màu Android hiểu
+                            val colorInt = android.graphics.Color.parseColor(item.color)
+
+                            Decoration(
+                                id = item.id,
+                                locator = locator,
+                                style = Decoration.Style.Highlight(tint = colorInt)
+                            )
+                        } else null
+                    } catch (e: Exception) { null }
+                }
+
+                viewLifecycleOwner.lifecycleScope.launch {
+                    // 1. Chờ Fragment gắn vào Activity an toàn (Tránh Crash)
+                    while (navigatorFragment?.isAdded != true) {
+                        delay(50)
+                    }
+
+                    // 2. 🔴 BÍ QUYẾT ĐỂ GIỮ HIGHLIGHT: Đợi WebView dàn trang xong
+                    // Liên tục "hỏi thăm" xem sách đã hiện chữ chưa (Chờ tối đa 2 giây)
+                    var isBookReady = false
+                    var retries = 0
+                    while (!isBookReady && retries < 20) {
+                        try {
+                            // Cố lấy tọa độ của chữ cái đầu tiên đang hiển thị
+                            val loc = navigatorFragment?.firstVisibleElementLocator()
+                            if (loc != null) {
+                                isBookReady = true // Đã thấy chữ -> Sách load xong -> Dừng chờ!
+                            } else {
+                                delay(100) // Chưa thấy chữ -> Đợi 100ms rồi hỏi lại
+                                retries++
+                            }
+                        } catch (e: Exception) {
+                            delay(100)
+                            retries++
+                        }
+                    }
+
+                    // 3. Bức tường đã xây xong, tiến hành đổ màu!
+                    try {
+                        decorableNavigator.applyDecorations(decorations, "user_highlights")
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
+            }
+        }
+
+        // --- 5. LẮNG NGHE SỰ KIỆN CHẠM VÀO VỆT SÁNG HIGHLIGHT ---
+        val decorable = navigatorFragment as? DecorableNavigator
+        decorable?.addDecorationListener("user_highlights", object : DecorableNavigator.Listener {
+
+            override fun onDecorationActivated(event: DecorableNavigator.OnActivatedEvent): Boolean {
+                // Lấy ID của Highlight mà người dùng vừa chạm vào
+                val highlightId = event.decoration.id
+
+                requireActivity().runOnUiThread {
+                    // CÁCH 1: Hiện lại Bảng chọn màu (Có chứa nút Thùng rác để xóa giống video)
+                    currentEditingHighlightId = highlightId
+                    binding.colorPaletteLayout.visibility = View.VISIBLE
+
+                    /* // CÁCH 2: Nếu bạn muốn chạm vào là hiện thông báo hỏi XÓA LUÔN cho nhanh
+                    // (Bỏ comment đoạn này và xóa Cách 1 đi)
+                    AlertDialog.Builder(requireContext())
+                        .setTitle("Xóa đánh dấu")
+                        .setMessage("Bạn có muốn xóa đánh dấu này không?")
+                        .setPositiveButton("Xóa") { _, _ ->
+                            sharedViewModel.deleteHighlight(highlightId)
+                            binding.colorPaletteLayout.visibility = View.GONE
+                        }
+                        .setNegativeButton("Hủy", null)
+                        .show()
+                    */
+                }
+
+                // 🔴 QUAN TRỌNG: Trả về 'true' để chặn sự kiện chạm.
+                // Nếu không có dòng này, hệ thống sẽ tưởng bạn đang chạm vào màn hình để lật sang trang mới!
+                return true
+            }
+        })
+    }
+
+    private fun setupColorPalette() {
+        binding.colorPaletteLayout.setOnClickListener { /* Bỏ trống để nuốt sự kiện chạm */ }
+        // Hàm phụ trợ để đổi màu
+        fun changeHighlightColor(colorCode: String) {
+            currentEditingHighlightId?.let { id ->
+                // Gọi SharedViewModel để cập nhật trường 'color' của Document này trên Firestore
+                sharedViewModel.updateHighlightColor(id, colorCode)
+            }
+            // Đổi xong thì ẩn bảng màu đi
+            binding.colorPaletteLayout.visibility = View.GONE
+        }
+
+        binding.colorYellow.setOnClickListener { changeHighlightColor("#FFF066") }
+        binding.colorGreen.setOnClickListener { changeHighlightColor("#81C784") }
+        binding.colorBlue.setOnClickListener { changeHighlightColor("#64B5F6") }
+        binding.colorRed.setOnClickListener { changeHighlightColor("#E57373") }
+
+        // Bấm nút thùng rác -> Xóa highlight
+        binding.btnDeleteHighlight.setOnClickListener {
+            currentEditingHighlightId?.let { id ->
+                sharedViewModel.deleteHighlight(id)
+            }
+            binding.colorPaletteLayout.visibility = View.GONE
+        }
+
+        // Nếu người dùng chạm vào chỗ khác trên màn hình sách, ẩn bảng màu đi
+        navigatorFragment?.addInputListener(object : InputListener {
+            override fun onTap(event: TapEvent): Boolean {
+                if (binding.colorPaletteLayout.isVisible) {
+                    requireActivity().runOnUiThread {
+                        binding.colorPaletteLayout.visibility = View.GONE
+                    }
+                    // Nếu chạm vào bảng màu để ẩn, trả về false để sách không bị lật trang
+                    return false
+                }
+                // ... (Logic onTap cũ của bạn giữ nguyên bên dưới)
+                return false
+            }
+        })
     }
 
     // --- HÀM LẮNG NGHE TTS TỪ READIUM ---
@@ -706,6 +940,9 @@ class EpubReadingFragment : Fragment() {
 
         sleepTimerBinding.btnCancelTimer.setOnClickListener {
             startSleepTimer(0)
+            dialog.dismiss()
+        }
+        sleepTimerBinding.btnClose.setOnClickListener {
             dialog.dismiss()
         }
 

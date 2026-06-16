@@ -1,7 +1,16 @@
+import java.util.Properties
+import java.io.FileInputStream
+
 plugins {
     alias(libs.plugins.android.application)
     id("com.google.gms.google-services")
     id("androidx.navigation.safeargs.kotlin")
+}
+
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localProperties.load(FileInputStream(localPropertiesFile))
 }
 
 android {
@@ -20,6 +29,13 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "EMAILJS_SERVICE_ID", localProperties.getProperty("EMAILJS_SERVICE_ID", "\"\""))
+        buildConfigField("String", "EMAILJS_TEMPLATE_ID", localProperties.getProperty("EMAILJS_TEMPLATE_ID", "\"\""))
+        buildConfigField("String", "EMAILJS_USER_ID", localProperties.getProperty("EMAILJS_USER_ID", "\"\""))
+        buildConfigField("String", "EMAILJS_ACCESS_TOKEN", localProperties.getProperty("EMAILJS_ACCESS_TOKEN", "\"\""))
+        buildConfigField("String", "MY_BANK_NAME", localProperties.getProperty("MY_BANK_NAME", "\"\""))
+        buildConfigField("String", "MY_ACCOUNT_NUMBER", localProperties.getProperty("MY_ACCOUNT_NUMBER", "\"\""))
     }
 
     buildTypes {
@@ -38,6 +54,7 @@ android {
     }
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
 

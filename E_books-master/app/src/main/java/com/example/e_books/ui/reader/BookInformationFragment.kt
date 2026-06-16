@@ -24,6 +24,7 @@ import com.google.android.material.tabs.TabLayoutMediator
 import com.google.firebase.auth.FirebaseAuth
 import androidx.core.net.toUri
 import com.example.e_books.ui.account.RegisterMemberFragment
+import com.example.ebooks.databinding.UpgradeDialogBinding
 import java.util.Date
 
 
@@ -182,22 +183,44 @@ class BookInformationFragment : Fragment() {
         }
     }
 
+
+
     private fun showUpgradeDialog() {
-        AlertDialog.Builder(requireContext())
-            .setTitle("Dành riêng cho Hội viên")
-            .setMessage("Cuốn sách này sử dụng định dạng EPUB chất lượng cao độc quyền. Vui lòng nâng cấp VIP để trải nghiệm!")
-            .setPositiveButton("Nâng cấp ngay") { dialog, _ ->
-                dialog.dismiss()
-                // Chuyển hướng người dùng sang màn hình mua gói VIP
-                val fragment = RegisterMemberFragment()
+        val upgradeDialogBinding = UpgradeDialogBinding.inflate(layoutInflater)
+        val dialog = AlertDialog.Builder(requireContext())
+            .setView(upgradeDialogBinding.root)
+            .create()
+
+        upgradeDialogBinding.btnLater.setOnClickListener {
+            dialog.dismiss()
+        }
+        upgradeDialogBinding.btnUpgrade.setOnClickListener {
+            dialog.dismiss()
+            val fragment = RegisterMemberFragment()
                 requireActivity().supportFragmentManager.beginTransaction()
                     .setCustomAnimations(R.anim.slide_in, R.anim.fade_out, R.anim.fade_in, R.anim.slide_out)
                     .replace(R.id.main, fragment)
                     .addToBackStack(null)
                     .commit()
-            }
-            .setNegativeButton("Để sau", null)
-            .show()
+        }
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+
+//        AlertDialog.Builder(requireContext())
+//            .setTitle("Dành riêng cho Hội viên")
+//            .setMessage("Cuốn sách này sử dụng định dạng EPUB chất lượng cao độc quyền. Vui lòng nâng cấp VIP để trải nghiệm!")
+//            .setPositiveButton("Nâng cấp ngay") { dialog, _ ->
+//                dialog.dismiss()
+//                // Chuyển hướng người dùng sang màn hình mua gói VIP
+//                val fragment = RegisterMemberFragment()
+//                requireActivity().supportFragmentManager.beginTransaction()
+//                    .setCustomAnimations(R.anim.slide_in, R.anim.fade_out, R.anim.fade_in, R.anim.slide_out)
+//                    .replace(R.id.main, fragment)
+//                    .addToBackStack(null)
+//                    .commit()
+//            }
+//            .setNegativeButton("Để sau", null)
+//            .show()
     }
 
     private fun updateFavoriteUI(isFavorite: Boolean) {

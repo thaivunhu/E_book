@@ -19,6 +19,7 @@ import com.example.e_books.helper.BookSortHelper
 import com.example.e_books.ui.home.BookAdapter
 import com.example.e_books.ui.reader.BookInformationFragment
 import com.example.e_books.viewmodel.SharedViewModel
+import com.google.firebase.auth.FirebaseAuth
 import kotlin.getValue
 
 
@@ -26,6 +27,8 @@ class DiscoverFragment : Fragment() {
     private var _binding: FragmentDiscoverBinding? = null
     private val binding get() = _binding!!
     private val sharedViewModel: SharedViewModel by activityViewModels()
+
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 
     private lateinit var bookHintAdapter: BookAdapter
     private lateinit var bookRecentAdapter: BookAdapter
@@ -120,12 +123,16 @@ class DiscoverFragment : Fragment() {
     }
 
     private fun observeRecentBooks() {
-        sharedViewModel.recentBooks.observe(viewLifecycleOwner) { recentList ->
-            bookRecentAdapter.updateData(recentList)
-            if (recentList.isEmpty()) {
-                binding.recently.visibility = View.GONE
-            } else {
-                binding.recently.visibility = View.VISIBLE
+        if(auth.currentUser == null){
+            binding.recently.visibility = View.GONE
+        } else{
+            sharedViewModel.recentBooks.observe(viewLifecycleOwner) { recentList ->
+                bookRecentAdapter.updateData(recentList)
+                if (recentList.isEmpty()) {
+                    binding.recently.visibility = View.GONE
+                } else {
+                    binding.recently.visibility = View.VISIBLE
+                }
             }
         }
     }

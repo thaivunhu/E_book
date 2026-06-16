@@ -28,20 +28,30 @@ class BookmarkFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val adapter = TocAdapter { tocItem ->
-            sharedViewModel.jumpTo(tocItem)
-        }
+        // 1. Sử dụng BookmarkAdapter thay cho TocAdapter cũ
+        val adapter = BookmarkAdapter(
+            onItemClick = { bookmarkItem ->
+                // Mượn TocItem để truyền tọa độ cho hàm nhảy trang
+                val tocItem = TocItem(
+                    title = bookmarkItem.title,
+                    location = bookmarkItem.location,
+                    isEpub = bookmarkItem.epub
+                )
+                sharedViewModel.jumpTo(tocItem)
+            },
+            onDeleteClick = { bookmarkItem ->
+                // Gọi toggleBookmark để xóa dữ liệu trên Firebase (logic đã có sẵn trong ViewModel)
+                sharedViewModel.toggleBookmark(bookmarkItem)
+            }
+        )
 
         binding.rvBookmark.layoutManager = LinearLayoutManager(context)
         binding.rvBookmark.adapter = adapter
 
-        // Quan sát danh sách bookmark
+        // 2. Quan sát danh sách bookmark từ Firestore và cập nhật UI
         sharedViewModel.bookmarkList.observe(viewLifecycleOwner) { list ->
-            // Chuyển BookmarkItem sang TocItem để dùng chung Adapter và hàm JumpTo
-            val mappedList = list.map {
-                TocItem(title = it.title, location = it.location, isEpub = it.isEpub)
-            }
-            adapter.submitList(mappedList)
+            // Truyền trực tiếp list vào Adapter (không cần map sang TocItem nữa)
+            adapter.submitList(list.toList())
         }
     }
 

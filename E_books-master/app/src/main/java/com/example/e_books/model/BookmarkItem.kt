@@ -5,7 +5,7 @@ class BookmarkItem(
     val bookId: String = "",
     val title: String = "",
     val location: String = "",
-    val isEpub: Boolean = true,
+    val epub: Boolean = true,
     val timestamp: Long = System.currentTimeMillis()
 ) {
 }

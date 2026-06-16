@@ -22,7 +22,9 @@ import com.google.gson.Gson
 import java.io.File
 import androidx.core.content.edit
 import com.example.e_books.model.BookmarkItem
+import com.example.e_books.model.HighlightItem
 import com.example.e_books.model.Users
+import kotlin.collections.arrayListOf
 
 class SharedViewModel(application: Application): AndroidViewModel(application) {
     private val db = FirebaseFirestore.getInstance()
@@ -86,6 +88,9 @@ class SharedViewModel(application: Application): AndroidViewModel(application) {
     private val _isLoadingUser = MutableLiveData<Boolean>()
     val isLoadingUser: LiveData<Boolean> get() = _isLoadingUser
 
+    private val _highlightList = MutableLiveData<ArrayList<HighlightItem>>(arrayListOf())
+    val highlightList: LiveData<ArrayList<HighlightItem>> get() = _highlightList
+
     init {
         auth.addAuthStateListener { firebaseAuth ->
             if (firebaseAuth.currentUser != null) {
@@ -102,7 +107,7 @@ class SharedViewModel(application: Application): AndroidViewModel(application) {
             } else {
                 // Khi đăng xuất: Xóa toàn bộ dữ liệu tạm thời
                 clearUserData()
-                loadRecentBooksFromLocal()
+//                loadRecentBooksFromLocal()
                 loadDownloadedBooksFromLocal()
                 loadSearchHistory()
             }
@@ -128,6 +133,7 @@ class SharedViewModel(application: Application): AndroidViewModel(application) {
                     _currentUserData.value = user
                 } else {
                     _currentUserData.value = null
+                    auth.signOut()
                 }
             }
     }
@@ -198,6 +204,51 @@ class SharedViewModel(application: Application): AndroidViewModel(application) {
             .addOnFailureListener { e ->
                 Log.e("SharedViewModel", "Lỗi tăng lượt đọc", e)
             }
+    }
+
+    // Hàm tải danh sách Highlight của 1 cuốn sách
+    fun loadHighlightsForBook(bookId: String) {
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("users").document(uid).collection("highlights")
+            .whereEqualTo("bookId", bookId)
+            .addSnapshotListener { snapshot, e ->
+                if (e != null || snapshot == null) return@addSnapshotListener
+
+                val list = ArrayList<HighlightItem>()
+                for (doc in snapshot.documents) {
+                    val item = doc.toObject(HighlightItem::class.java)
+                    if (item != null) {
+                        item.id = doc.id
+                        list.add(item)
+                    }
+                }
+                // Sắp xếp theo thời gian bôi đen (mới nhất lên đầu)
+                list.sortByDescending { it.timestamp }
+                _highlightList.value = list
+            }
+    }
+
+    // Thêm Highlight mới lên Firestore
+    fun addHighlight(item: HighlightItem) {
+        val uid = auth.currentUser?.uid ?: return
+        val docRef = db.collection("users").document(uid).collection("highlights").document()
+        item.id = docRef.id // Gán ID ngẫu nhiên của Firestore cho Item
+        docRef.set(item)
+    }
+
+    // Xóa Highlight
+    fun deleteHighlight(highlightId: String) {
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("users").document(uid).collection("highlights").document(highlightId).delete()
+    }
+
+    // Cập nhật màu của Highlight
+    fun updateHighlightColor(highlightId: String, newColor: String) {
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("users").document(uid)
+            .collection("highlights").document(highlightId)
+            .update("color", newColor)
+            .addOnFailureListener { Log.e("SharedViewModel", "Lỗi đổi màu", it) }
     }
 
     // Hàm load dấu trang của MỘT cuốn sách cụ thể

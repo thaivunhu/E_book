@@ -65,6 +65,7 @@ class AccountFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         setOnClick()
 
+        sharedViewModel.listenToCurrentUserData()
         binding.swipeRefreshLayout.setOnRefreshListener {
             // Gọi lại các hàm cập nhật dữ liệu
             updateUI()

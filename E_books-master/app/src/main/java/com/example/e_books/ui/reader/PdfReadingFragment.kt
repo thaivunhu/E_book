@@ -59,6 +59,22 @@ class PdfReadingFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         sharedViewModel = ViewModelProvider(requireActivity())[SharedViewModel::class.java]
+
+        sharedViewModel.jumpToEvent.observe(viewLifecycleOwner) { item ->
+            if (item != null) {
+                try {
+                    // Thử ép kiểu location sang số nguyên (để lấy số trang PDF)
+                    // Cách này miễn nhiễm hoàn toàn với lỗi sai cờ isEpub từ Firebase!
+                    val pageIndex = item.location.toInt()
+                    binding.pdfView.jumpTo(pageIndex)
+                    sharedViewModel.clearJumpEvent()
+                    requireActivity().supportFragmentManager.popBackStack()
+                } catch (e: Exception) {
+                    // Nếu bị lỗi (nghĩa là location chứa chuỗi JSON của Epub), thì bỏ qua an toàn!
+                }
+            }
+        }
+
         binding.btnBack.setOnClickListener {
             requireActivity().supportFragmentManager.popBackStack()
         }
@@ -69,7 +85,11 @@ class PdfReadingFragment : Fragment() {
             }
         }
         binding.btnListNote.setOnClickListener {
-            val fragmentListNote = ListNoteFragment()
+            val fragmentListNote = ListNoteFragment().apply {
+                arguments = Bundle().apply {
+                    putBoolean("pdf", true)
+                }
+            }
             requireActivity().supportFragmentManager.beginTransaction()
                 .setCustomAnimations(R.anim.slide_in, R.anim.fade_out, R.anim.fade_in, R.anim.slide_out)
                 .add(R.id.main, fragmentListNote)
@@ -191,14 +211,17 @@ class PdfReadingFragment : Fragment() {
                 bookId = currentBookId,
                 title = "Đánh dấu tại trang ${currentPageIndex + 1}",
                 location = currentPageIndex.toString(),
-                isEpub = false
+                epub = false
             )
             sharedViewModel.toggleBookmark(item)
-            updateBookmarkUI()
         }
 
         binding.btnBookmark.setOnClickListener(bookmarkClickListener)
         binding.btnBookmarked.setOnClickListener(bookmarkClickListener)
+
+        sharedViewModel.bookmarkList.observe(viewLifecycleOwner) {
+            updateBookmarkUI()
+        }
 
         // Observe sự kiện nhảy trang
         sharedViewModel.jumpToEvent.observe(viewLifecycleOwner) { item ->
